@@ -1,0 +1,178 @@
+-- LocalScript inside StarterGui
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local player = Players.LocalPlayer
+
+-- ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "ToolbarGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Toolbar Frame
+local toolbar = Instance.new("Frame")
+toolbar.Size = UDim2.new(0, 220, 0, 60)
+toolbar.Position = UDim2.new(0, 10, 0, 100)
+toolbar.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+toolbar.BorderSizePixel = 0
+toolbar.Active = true
+toolbar.Draggable = true
+toolbar.Parent = screenGui
+
+local toolbarCorner = Instance.new("UICorner")
+toolbarCorner.CornerRadius = UDim.new(0.1, 0)
+toolbarCorner.Parent = toolbar
+
+-- Title Bar
+local titleBar = Instance.new("TextLabel")
+titleBar.Size = UDim2.new(1, 0, 0, 20)
+titleBar.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+titleBar.Text = "⚙ Toolbar"
+titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleBar.Font = Enum.Font.SourceSansBold
+titleBar.TextSize = 14
+titleBar.Parent = toolbar
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0.1, 0)
+titleCorner.Parent = titleBar
+
+-- Minimize Button
+local minimize = Instance.new("TextButton")
+minimize.Size = UDim2.new(0, 20, 0, 20)
+minimize.Position = UDim2.new(1, -40, 0, 0)
+minimize.BackgroundColor3 = Color3.fromRGB(200, 200, 50)
+minimize.Text = "_"
+minimize.TextColor3 = Color3.fromRGB(0, 0, 0)
+minimize.TextScaled = true
+minimize.Font = Enum.Font.SourceSansBold
+minimize.Parent = toolbar
+
+-- Close Button
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 20, 0, 20)
+closeBtn.Position = UDim2.new(1, -20, 0, 0)
+closeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.TextScaled = true
+closeBtn.Font = Enum.Font.SourceSansBold
+closeBtn.Parent = toolbar
+
+-- Buttons Container
+local container = Instance.new("Frame")
+container.Size = UDim2.new(1, 0, 0, 40)
+container.Position = UDim2.new(0, 0, 0, 20)
+container.BackgroundTransparency = 1
+container.Parent = toolbar
+
+-- Function to create round button
+local function createButton(text, color, posX, tooltipText)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 40, 0, 40)
+	btn.Position = UDim2.new(0, posX, 0, 0)
+	btn.BackgroundColor3 = color
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.TextScaled = true
+	btn.Font = Enum.Font.SourceSansBold
+	btn.Parent = container
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = btn
+
+	-- Tooltip
+	local tooltip = Instance.new("TextLabel")
+	tooltip.Size = UDim2.new(0, 100, 0, 20)
+	tooltip.Position = UDim2.new(0.5, -50, 0, -25)
+	tooltip.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	tooltip.TextColor3 = Color3.fromRGB(255, 255, 255)
+	tooltip.Text = tooltipText
+	tooltip.Visible = false
+	tooltip.Font = Enum.Font.SourceSansBold
+	tooltip.TextScaled = true
+	tooltip.ZIndex = 2
+	tooltip.Parent = btn
+
+	local tipCorner = Instance.new("UICorner")
+	tipCorner.CornerRadius = UDim.new(0.2, 0)
+	tipCorner.Parent = tooltip
+
+	btn.MouseEnter:Connect(function() tooltip.Visible = true end)
+	btn.MouseLeave:Connect(function() tooltip.Visible = false end)
+
+	return btn
+end
+
+-- 🔴 Leave
+local leaveBtn = createButton("X", Color3.fromRGB(255, 50, 50), 10, "Leave Game")
+leaveBtn.MouseButton1Click:Connect(function()
+	player:Kick("You left the game.")
+end)
+
+-- 🟡 Reset
+local resetBtn = createButton("-", Color3.fromRGB(255, 221, 50), 60, "Reset Character")
+resetBtn.MouseButton1Click:Connect(function()
+	if player.Character then
+		player.Character:BreakJoints()
+	end
+end)
+
+-- 🟢 Rejoin
+local rejoinBtn = createButton("+", Color3.fromRGB(50, 200, 50), 110, "Rejoin Server")
+rejoinBtn.MouseButton1Click:Connect(function()
+	local success, err = pcall(function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
+	end)
+	if not success then
+		warn("Rejoin failed:", err)
+	end
+end)
+
+-- 🟣 Server Hop
+local hopBtn = createButton(".", Color3.fromRGB(170, 80, 255), 160, "Server Hop")
+hopBtn.MouseButton1Click:Connect(function()
+	local servers = {}
+	local success, response = pcall(function()
+		return HttpService:JSONDecode(
+			game:HttpGet("https://games.roblox.com/v1/games/"..game.PlaceId.."/servers/Public?sortOrder=Asc&limit=100")
+		)
+	end)
+
+	if success and response and response.data then
+		for _, server in ipairs(response.data) do
+			-- Only add if server is not full AND not the current server
+			if server.playing < server.maxPlayers and server.id ~= game.JobId then
+				table.insert(servers, server.id)
+			end
+		end
+
+		if #servers > 0 then
+			local randomServer = servers[math.random(1, #servers)]
+			TeleportService:TeleportToPlaceInstance(game.PlaceId, randomServer, player)
+		else
+			warn("No other servers available!")
+		end
+	else
+		warn("Failed to fetch server list")
+	end
+end)
+
+-- Minimize Logic
+local minimized = false
+minimize.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	container.Visible = not minimized
+	if minimized then
+		toolbar.Size = UDim2.new(0, 220, 0, 20)
+	else
+		toolbar.Size = UDim2.new(0, 220, 0, 60)
+	end
+end)
+
+-- Close Logic
+closeBtn.MouseButton1Click:Connect(function()
+	screenGui:Destroy()
+end)
